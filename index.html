@@ -33,6 +33,10 @@
     color-scheme:dark;
   }
   html,body{ margin:0; padding:0; }
+  /* The canvas itself always carries the current theme colour, so no
+     screen change (result fade included) can flash plain white:
+     the theme variable flips instantly and the page is never unpainted. */
+  html{ background-color:var(--bg2); }
   body{
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
     background:linear-gradient(180deg,var(--bg),var(--bg2));
@@ -66,7 +70,15 @@
   .tiny-link{ display:block; margin:20px auto 0; background:none; border:none; color:var(--sub); font-size:.78rem; cursor:pointer; padding:10px 16px; text-decoration:underline; text-underline-offset:3px; font-family:inherit; }
 
   /* ---------- quiz ---------- */
-  .quiz-head{ display:flex; justify-content:space-between; align-items:baseline; font-size:.88rem; font-weight:700; color:var(--ink); margin:8px 2px 8px; transition:color 1.4s ease; }
+  /* quiz-head sits directly on the body background. The body gradient
+     flips instantly when the theme variable changes, so this heading
+     must NOT transition its colour — a 1.4s colour transition left it
+     deep-navy on the new black background for a whole screen after the
+     flip. No transition = heading colour switches at the same instant
+     as the background. (Panel-internal text keeps its transitions:
+     the panel's own background-color animates on the same 1.4s curve,
+     so those stay in sync.) */
+  .quiz-head{ display:flex; justify-content:space-between; align-items:baseline; font-size:.88rem; font-weight:700; color:var(--ink); margin:8px 2px 8px; }
   .progress{ height:6px; background:var(--accent-soft); border-radius:99px; overflow:hidden; margin-bottom:20px; transition:background-color 1.4s ease; }
   .progress > div{ height:100%; width:0%; background:var(--accent); border-radius:99px; transition:width .9s cubic-bezier(.22,.8,.3,1), background-color 1.4s ease; }
   .q-num{ font-size:.8rem; letter-spacing:.25em; color:var(--accent); margin:0 0 8px; font-weight:700; transition:color 1.4s ease; }
@@ -111,8 +123,16 @@
   /* 「まだ みつかってない」 is shown in red for a horror tint (readable in both polarities via --danger) */
   .anom .ghost-word.red-word{ color:var(--danger); opacity:1; text-shadow:0 0 10px rgba(127,20,20,.18); }
   :root[data-theme="dark"] .anom .ghost-word.red-word{ text-shadow:0 0 12px rgba(255,179,179,.25); }
-  /* soft, slow fade used for the good / ignore-family result reveals (no noise) */
-  @keyframes softFade{ from{ opacity:0; filter:blur(5px); transform:translateY(10px);} to{ opacity:1; filter:blur(0); transform:translateY(0);} }
+  /* soft, slow fade used for the good / ignore-family result reveals (no noise).
+     The panel never goes fully transparent: it starts at .35 opacity with
+     its themed panel colour fully painted, so during the fade the reader
+     sees the theme colours cross-fade — never a see-through flash of
+     unpainted/white page behind the panel. */
+  @keyframes softFade{ from{ opacity:.35; filter:blur(3px); transform:translateY(8px);} to{ opacity:1; filter:blur(0); transform:translateY(0);} }
+  /* the result screen paints the theme gradient itself, so the area
+     around/behind the fading panel is always the current theme colour */
+  #screen-result{ background:linear-gradient(180deg,var(--bg),var(--bg2)); }
+  #screen-result .panel{ background-color:var(--panel); }
   .result-soft-fade{ animation:softFade 1.9s ease both; }
   @media (prefers-reduced-motion: reduce){ .result-soft-fade{ animation:none !important; } .ghost-opt.vanishing{ transition:none; } }
   /* faint bridge photo that replaces the old red line (question part) */
@@ -145,7 +165,7 @@
      follows her silhouette, so she blends into the black page.
      Height-driven sizing keeps her whole figure (face included) inside
      the viewport-height stage at any device size. */
-  .girl img.girl-photo{ display:block; height:100%; width:auto; max-width:min(84vw,340px); object-fit:contain; filter:drop-shadow(0 12px 26px rgba(0,0,0,.5)); }
+  .girl img.girl-photo{ display:block; height:100%; width:auto; max-width:min(84vw,340px); max-height:100%; object-fit:contain; filter:drop-shadow(0 12px 26px rgba(0,0,0,.5)); }
 
   /* ---------- novel (case-solving part only) ----------
      Visual-novel layout on the plain black page: nothing is placed behind
@@ -155,25 +175,58 @@
      scroll, so the girl's face and the choices are always on screen
      together. Long lines stay inside the dialogue window (the window
      scrolls internally, the page does not). */
-  #screen-novel{ position:relative; display:flex; flex-direction:column; height:calc(100vh - 68px); height:calc(100dvh - 68px); }
-  .novel-stage{ flex:1 1 auto; min-height:0; display:flex; align-items:flex-end; justify-content:center; position:relative; padding-top:10px; }
+  #screen-novel{ position:relative; display:flex; flex-direction:column; height:calc(100vh - 68px); height:calc(100dvh - 68px); overflow:hidden; }
+  .novel-stage{ flex:1 1 auto; min-height:0; display:flex; align-items:flex-end; justify-content:center; position:relative; padding-top:6px; }
   .girl{ height:100%; display:flex; align-items:flex-end; justify-content:center; opacity:0; transition:opacity 3s ease; position:relative; }
   .girl.show{ opacity:.94; }
   .girl .head{ width:52px; height:62px; border-radius:50%; background:linear-gradient(180deg,#cfd6dd,#aeb8c2); margin:0 auto; }
   .girl .hair{ position:absolute; top:0; left:50%; transform:translateX(-50%); width:64px; height:120px; border-radius:32px 32px 18px 18px; background:linear-gradient(180deg,rgba(38,44,54,.85),rgba(38,44,54,.25)); }
   .girl .body{ width:74px; height:120px; margin:6px auto 0; border-radius:36px 36px 8px 8px; background:linear-gradient(180deg,#b9c3cd,#8e9aa7); opacity:.8; }
   /* sharp, square black window (reference-image texture) — no rounding anywhere */
-  .dialogue{ position:relative; z-index:2; flex:0 1 auto; max-height:58%; overflow-y:auto; margin-top:-34px; background:rgba(5,5,7,.88); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
-    border:1px solid rgba(240,234,216,.42); border-radius:0; padding:18px; box-shadow:0 14px 34px rgba(0,0,0,.55); color:#f4eedd; }
+  .dialogue{ position:relative; z-index:2; flex:0 1 auto; min-height:0; max-height:62%; overflow-y:auto; margin-top:-30px; background:rgba(5,5,7,.88); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
+    border:1px solid rgba(240,234,216,.42); border-radius:0; padding:16px; box-shadow:0 14px 34px rgba(0,0,0,.55); color:#f4eedd; }
   .name-tag{ display:inline-block; font-size:.75rem; font-weight:700; letter-spacing:.2em; color:#bcd6f2; border:1px solid rgba(240,234,216,.38); border-radius:0; padding:3px 12px; margin-bottom:10px; }
   .dialogue p{ line-height:2; font-size:1rem; margin:0 0 6px; white-space:pre-line; }
   #screen-novel .btn{ background:rgba(18,17,15,.85); color:#f4eedd; border-color:rgba(240,234,216,.34); border-radius:0; }
   #screen-novel .btn:hover{ border-color:#bcd6f2; }
   #screen-novel .btn.primary{ background:#bcd6f2; border-color:#bcd6f2; color:#171512; }
-  .clue-box{ background:rgba(240,234,216,.09); color:#f4eedd; border-radius:0; padding:14px 16px; margin-top:12px; font-size:.9rem; line-height:1.9; }
-  .clue-box h3{ margin:0 0 6px; font-size:.85rem; letter-spacing:.15em; }
+  /* compact clue list: all three clues stay visible inside the window
+     without pushing the choices off — tight padding and line-height */
+  .clue-box{ background:rgba(240,234,216,.09); color:#f4eedd; border-radius:0; padding:10px 12px; margin-top:10px; font-size:.83rem; line-height:1.55; }
+  .clue-box h3{ margin:0 0 4px; font-size:.8rem; letter-spacing:.15em; }
   .clue-box ul{ margin:0; padding-left:1.2em; }
-  #novel-clue-area{ margin-top:12px; }
+  .clue-box li{ margin:2px 0; }
+  #novel-clue-area{ margin-top:10px; }
+
+  /* ---------- novel: height-adaptive layout ----------
+     As the viewport gets shorter, the girl, the window padding, the
+     text rhythm and the choice buttons all shrink together, so the
+     girl's face + dialogue window + choices stay on one screen with
+     no page scroll — verified down to short screens, and roomy
+     screens (e.g. 540x1104) keep generous proportions via the stage
+     flexing, not via fixed sizes. */
+  @media (max-height: 900px){
+    .girl img.girl-photo{ max-height:36dvh; }
+    .dialogue{ padding:14px; }
+    .dialogue p{ line-height:1.85; }
+  }
+  @media (max-height: 760px){
+    .girl img.girl-photo{ max-height:29dvh; }
+    .dialogue{ padding:12px; margin-top:-22px; }
+    .dialogue p{ font-size:.92rem; line-height:1.72; }
+    .name-tag{ margin-bottom:6px; padding:2px 10px; }
+    #novel-choices{ margin-top:10px !important; gap:8px; }
+    #screen-novel .btn{ padding:10px 12px; min-height:42px; font-size:.95rem; }
+    .clue-box{ font-size:.8rem; line-height:1.5; padding:8px 10px; }
+  }
+  @media (max-height: 620px){
+    .girl img.girl-photo{ max-height:23dvh; }
+    .novel-stage{ padding-top:2px; }
+    .dialogue{ padding:10px; margin-top:-16px; }
+    .dialogue p{ font-size:.88rem; line-height:1.6; }
+    #screen-novel .btn{ padding:8px 10px; min-height:38px; font-size:.9rem; }
+    .clue-box{ font-size:.78rem; line-height:1.45; }
+  }
 
   /* ---------- result ---------- */
   .type-name{ font-size:1.5rem; text-align:center; margin:6px 0 4px; line-height:1.5; min-height:1.5em; }
