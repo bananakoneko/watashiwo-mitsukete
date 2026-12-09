@@ -197,6 +197,26 @@
   .clue-box ul{ margin:0; padding-left:1.2em; }
   .clue-box li{ margin:2px 0; }
   #novel-clue-area{ margin-top:10px; }
+  /* The dialogue window is the novel part's one scroll region (text,
+     clue list and choices all live inside it). Give it a scrollbar that
+     is always rendered — never the auto-hiding overlay kind — so it is
+     obvious at a glance that the window can scroll. */
+  .dialogue{ scrollbar-width:thin; scrollbar-color:rgba(240,234,216,.55) rgba(240,234,216,.08); }
+  .dialogue::-webkit-scrollbar{ width:8px; }
+  .dialogue::-webkit-scrollbar-track{ background:rgba(240,234,216,.08); }
+  .dialogue::-webkit-scrollbar-thumb{ background:rgba(240,234,216,.5); border-radius:99px; }
+  .dialogue::-webkit-scrollbar-thumb:hover{ background:rgba(240,234,216,.7); }
+  /* "more below" marker pinned over the bottom edge of the novel screen
+     (the dialogue window always ends at the screen's bottom edge).
+     Shown only while the window actually overflows and is not yet
+     scrolled to the end; tapping it scrolls the window down. */
+  .novel-more{ position:absolute; left:50%; bottom:10px; transform:translateX(-50%); z-index:6;
+    display:flex; align-items:center; gap:7px; padding:5px 14px 6px; cursor:pointer; user-select:none;
+    background:rgba(5,5,7,.85); border:1px solid rgba(240,234,216,.42); color:#f4eedd;
+    font-size:.72rem; letter-spacing:.18em; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  .novel-more .nm-arrow{ font-size:.6rem; line-height:1; animation:moreBob 1.8s ease-in-out infinite; }
+  @keyframes moreBob{ 0%,100%{ transform:translateY(0);} 50%{ transform:translateY(3px);} }
+  @media (prefers-reduced-motion: reduce){ .novel-more .nm-arrow{ animation:none; } }
 
   /* ---------- novel: height-adaptive layout ----------
      As the viewport gets shorter, the girl, the window padding, the
@@ -308,6 +328,7 @@
       <div id="novel-clue-area" class="hidden"></div>
       <div class="stack" id="novel-choices" style="margin-top:14px;"></div>
     </div>
+    <div class="novel-more hidden" id="novel-more" aria-hidden="true"><span class="nm-arrow">▼</span><span>まだ下があります</span></div>
   </section>
 
   <!-- ===== RESULT ===== -->
@@ -762,6 +783,22 @@ function setNovel(name, text, choices, extraHTML, showClues){
   renderClueArea(!!showClues);
   /* 選択肢を選ぶたびに、テキストウィンドウのスクロールを先頭へ自動で戻す */
   var dlg=$("novel-dialogue"); if(dlg) dlg.scrollTop=0;
+  refreshNovelMore();
+}
+/* 「まだ下がある」印：ウィンドウがはみ出していて、まだ末尾まで
+   スクロールしていないときだけ表示する。レイアウト確定後に判定するため
+   requestAnimationFrame 経由で呼ぶ。 */
+function refreshNovelMore(){
+  var raf=window.requestAnimationFrame;
+  if(raf){ raf(updateNovelMore); } else { updateNovelMore(); }
+}
+function updateNovelMore(){
+  var dlg=$("novel-dialogue"), ind=$("novel-more");
+  if(!dlg || !ind) return;
+  if($("screen-novel").classList.contains("hidden")){ ind.classList.add("hidden"); return; }
+  var overflow = dlg.scrollHeight - dlg.clientHeight > 6;
+  var atBottom = dlg.scrollTop + dlg.clientHeight >= dlg.scrollHeight - 10;
+  ind.classList.toggle("hidden", !(overflow && !atBottom));
 }
 function clueBoxHTML(){
   if(!state.cluesRevealed) return "";
@@ -786,6 +823,8 @@ function renderClueArea(visible){
   } else {
     area.innerHTML=clueBoxHTML();
   }
+  /* 手がかりを開くとウィンドウの高さが変わるので、印の表示も更新する */
+  refreshNovelMore();
 }
 function startNovel(){
   show("screen-novel");
@@ -823,7 +862,7 @@ function novelCheckAnger(){
   if(state.anger>=2){ endingCurse(); return; }
   setNovel("ミオ","……そう、だよね。ごめんなさい、急に。\nでも、お願い。もう少しだけ、聞いて。\n手がかりは3つ。それだけ思い出して、当ててみてほしいの。",[
     {label:"「……分かった。やってみる」", primary:true, fn:novelDeduction},
-    {label:"「やっぱり無理。帰して」", fn:function(){ state.anger++; endingCurse(); }}
+    {label:"「もう無理だって。帰して。放っておいて」", fn:function(){ state.anger++; endingCurse(); }}
   ], "", true);
 }
 function novelDeduction(){
@@ -1043,6 +1082,16 @@ $("btn-retry-novel").addEventListener("click", function(){
 });
 $("btn-bonus").addEventListener("click", function(){ show("screen-bonus"); });
 $("btn-bonus-back").addEventListener("click", function(){ show("screen-title"); });
+/* ノベルウィンドウのスクロール／画面サイズ変化に「まだ下がある」印を連動させる */
+var novelDlgEl=$("novel-dialogue");
+if(novelDlgEl) novelDlgEl.addEventListener("scroll", updateNovelMore, {passive:true});
+window.addEventListener("resize", refreshNovelMore);
+var novelMoreEl=$("novel-more");
+if(novelMoreEl) novelMoreEl.addEventListener("click", function(){
+  var d=$("novel-dialogue"); if(!d) return;
+  var reduce=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  d.scrollBy({ top:Math.round(d.clientHeight*0.8), behavior: reduce ? "auto" : "smooth" });
+});
 $("btn-again").addEventListener("click", function(){ startQuiz(state.mode); });
 $("btn-to-title").addEventListener("click", function(){ setDarkness(0); clearAnomalies(); show("screen-title"); });
 setDarkness(0);
