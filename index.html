@@ -190,6 +190,15 @@
   .clue-box ul{ margin:0; padding-left:1.2em; }
   .clue-box li{ margin:2px 0; }
   #novel-clue-area{ margin-top:10px; }
+  /* 「景色を思い出す」専用ボタン：通常の選択肢（暗地＋淡色文字）や
+     primary（淡青地＋濃文字）と色を変えて、ひと目で分かるようにする。
+     落ち着いたローズ色地＋明るい文字で、ノベルの黒い画面でも埋もれない。 */
+  #screen-novel .btn.recall-btn{ background:#8a4b6e; border-color:#d8a3bd; color:#fdf3f7; font-weight:700; letter-spacing:.08em; margin-top:10px; }
+  #screen-novel .btn.recall-btn:hover{ background:#9c587d; border-color:#eec4d8; }
+  /* 景色の思い出し（戻り道）の場面転換は、ノイズなしのフェードのみ。
+     パレット反転も起こさないので、画面は暗いまま静かに切り替わる。 */
+  @keyframes fadeOnly{ from{ opacity:.12; } to{ opacity:1; } }
+  .fade-only{ animation:fadeOnly .7s ease both; }
   /* The dialogue window is the novel part's one scroll region (text,
      clue list and choices all live inside it). Give it a scrollbar that
      is always rendered — never the auto-hiding overlay kind — so it is
@@ -321,6 +330,22 @@
       <div class="stack" id="novel-choices" style="margin-top:14px;"></div>
     </div>
     <div class="novel-more hidden" id="novel-more" aria-hidden="true"><span class="nm-arrow">▼</span><span>まだ下があります</span></div>
+  </section>
+
+  <!-- ===== MEMORY（景色を思い出す：未発見エンド経験者のみの戻り道） ===== -->
+  <section id="screen-memory" class="hidden">
+    <div class="quiz-head"><span>景色を思い出す</span><span id="memory-count"></span></div>
+    <div class="panel" id="memory-panel" style="margin-top:0;">
+      <p class="q-num" id="memory-num"></p>
+      <h2 class="q-text" id="memory-text"></h2>
+      <p class="note" id="memory-desc" style="font-size:.9rem;"></p>
+      <p class="reaction serif" id="memory-reaction"></p>
+      <div class="stack" style="margin-top:18px;">
+        <button class="btn primary" id="btn-memory-next" type="button">次の景色へ</button>
+        <button class="btn ghost" id="btn-memory-cancel" type="button">思い出すのをやめる</button>
+      </div>
+    </div>
+    <p class="margin-note">診断の途中で見た景色を、静かに思い出しています。</p>
   </section>
 
   <!-- ===== RESULT ===== -->
@@ -527,11 +552,33 @@ var CLUES = [
 var CLUE_SPOTS = [13, 17, 16];
 function clueObtained(i){ return !!state.touched[CLUE_SPOTS[i]]; }
 function allCluesObtained(){ return CLUES.every(function(_, i){ return clueObtained(i); }); }
+/* ===== 戻り道「景色を思い出す」の出現条件 =====
+   次の2つを両方満たすときだけ出す（初見の周回には一切出さない）：
+   (1) この端末の保存記録で、未発見エンドを1回以上見ている
+   (2) 今の周回で手がかりが1つ以上欠けていて、正解の推理選択肢が
+       出ない＝未発見が確定している
+   手がかり完備で推理だけ外した場合は対象外。 */
+function canRecallScenery(){
+  return !!unlockedEndings.notfound && !allCluesObtained();
+}
+/* 欠けている手がかりに対応する景色スポットを、質問の順に並べて返す */
+function missingMemorySpots(){
+  var spots=[];
+  CLUES.forEach(function(_, i){ if(!clueObtained(i)) spots.push(CLUE_SPOTS[i]); });
+  spots.sort(function(a,b){ return a-b; });
+  return spots;
+}
+/* 思い出し場面ごとの、景色の説明文（スポットの質問番号に対応） */
+var MEMORY_DESCS = {
+  13:"雨の音に耳を澄ましていた、あの場面。画面の下の方に、水が滲んだような跡が残っていた気がする。",
+  16:"道に迷ったときのことを考えていた、あの場面。画面のはしに、知らない言葉が浮かんでいた気がする。",
+  17:"好きな色の組み合わせを選んでいた、あの場面。画面のはしに、薄く写真が浮かんでいた気がする。"
+};
 
 /* ================= state ================= */
 var state = { mode:"main", q:0, scores:{EI:0,SN:0,TF:0,JP:0}, counts:{EI:0,SN:0,TF:0,JP:0},
   anomaly:0, touched:{}, anger:0, trust:0, novelStep:0, deductionTries:0, eGone:false,
-  cluesRevealed:false, rudeStart:false };
+  cluesRevealed:false, rudeStart:false, inDeduction:false, memoryQueue:[], memoryIndex:0 };
 /* エンディング回収記録の保存：
    GitHub Pages など通常の Web サイトとして開かれた場合は localStorage に
    保存し、次回起動時に読み込む。Muse 内表示など localStorage が使えない
@@ -556,9 +603,9 @@ var busy=false;
 
 function $(id){ return document.getElementById(id); }
 function show(id){
-  ["screen-title","screen-quiz","screen-novel","screen-result","screen-gallery","screen-bonus"].forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
-  /* ノベルパート表示中はフッターを隠し、画面全体を舞台に使う（スクロールなしで収めるため） */
-  var f=$("site-footer"); if(f) f.style.display = (id==="screen-novel") ? "none" : "";
+  ["screen-title","screen-quiz","screen-novel","screen-memory","screen-result","screen-gallery","screen-bonus"].forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
+  /* ノベルパート／思い出し中はフッターを隠し、画面全体を舞台に使う（スクロールなしで収めるため） */
+  var f=$("site-footer"); if(f) f.style.display = (id==="screen-novel" || id==="screen-memory") ? "none" : "";
   if(id==="screen-title") refreshBonus();
   window.scrollTo(0,0);
 }
@@ -631,7 +678,7 @@ function quizDarkness(){
 function startQuiz(mode){
   state = { mode:mode, q:0, scores:{EI:0,SN:0,TF:0,JP:0}, counts:{EI:0,SN:0,TF:0,JP:0},
     anomaly:0, touched:{}, anger:0, trust:0, novelStep:0, deductionTries:0, eGone:false,
-    cluesRevealed:false, rudeStart:false };
+    cluesRevealed:false, rudeStart:false, inDeduction:false, memoryQueue:[], memoryIndex:0 };
   busy=false;
   setDarkness(0);
   $("quiz-mode-label").textContent = mode==="normal" ? "性格診断（通常版）" : "性格診断";
@@ -809,11 +856,21 @@ function renderClueArea(visible){
     area.appendChild(b);
   } else {
     area.innerHTML=clueBoxHTML();
+    /* 戻り道ボタン：手がかりを開いて欠けが分かり、推理の場面にいて、
+       出現条件（未発見経験あり＋今の周回で未発見確定）を満たすときだけ。
+       手がかりエリア内に置くので、開いた直後からそのまま使える。 */
+    if(state.inDeduction && canRecallScenery()){
+      var rb=document.createElement("button"); rb.type="button"; rb.className="btn recall-btn";
+      rb.textContent="景色を思い出す";
+      rb.addEventListener("click", startMemoryRecall);
+      area.appendChild(rb);
+    }
   }
   /* 手がかりを開くとウィンドウの高さが変わるので、印の表示も更新する */
   refreshNovelMore();
 }
 function startNovel(){
+  state.inDeduction=false;
   show("screen-novel");
   applyGirlImage();
   var st=$("novel-stage"); if(st) st.classList.add("compact");
@@ -833,6 +890,7 @@ function novel2(){
   ]);
 }
 function novel3(){
+  state.inDeduction=false;
   setGirlExpression(state.anger>=1 ? "angry" : "cry");
   /* 最初から突き放した周回では、怒り顔に合わせて口調にも怒りを含める */
   var text = state.rudeStart
@@ -845,6 +903,7 @@ function novel3(){
   ], "", true);
 }
 function novelCheckAnger(){
+  state.inDeduction=false;
   setGirlExpression("cry");
   if(state.anger>=2){ endingCurse(); return; }
   setNovel("ミオ","……そう、だよね。ごめんなさい、急に。\nでも、お願い。もう少しだけ、聞いて。\n手がかりは3つ。それだけ思い出して、当ててみてほしいの。",[
@@ -853,6 +912,7 @@ function novelCheckAnger(){
   ], "", true);
 }
 function novelDeduction(){
+  state.inDeduction=true;
   setGirlExpression("neutral");
   var text = state.rudeStart
     ? "……手伝ってくれるんだ。意外。\n3つの手がかりが指す場所は、どこだと思う？\n間違えても、怒らない。……たぶん。手がかりは、何度でも見返せるよ。"
@@ -873,6 +933,7 @@ function novelDeduction(){
   setNovel("ミオ", text, choices, "", true);
 }
 function novelDeductionReview(){
+  state.inDeduction=true;
   setGirlExpression("neutral");
   /* 手がかりが揃っていない周回では、彼女自身もうまく思い出せない */
   var text = allCluesObtained()
@@ -884,6 +945,7 @@ function novelDeductionReview(){
 }
 function deduce(correct){
   if(correct){ endingFound(); return; }
+  state.inDeduction=false;
   state.deductionTries++;
   if(state.deductionTries===1){
     setGirlExpression("cry");
@@ -896,6 +958,93 @@ function deduce(correct){
     return;
   }
   endingNotFound();
+}
+
+/* ================= memory recall（景色を思い出す） =================
+   欠けている手がかりに対応する景色だけを、記憶として順番に見返す。
+   場面転換はフェードのみ：setDarkness は呼ばないのでパレット反転も
+   ノイズも起きず、画面は暗いまま静かに切り替わる。
+   会話の進み具合（trust／anger／deductionTries／cluesRevealed）は
+   一切リセットせず、終わったら推理の直前（novelDeduction）へ戻る。 */
+var memoryBusy=false;
+function startMemoryRecall(){
+  var spots=missingMemorySpots();
+  if(!spots.length) return;
+  state.memoryQueue=spots;
+  state.memoryIndex=0;
+  memoryBusy=false;
+  clearAnomalies();
+  show("screen-memory");
+  renderMemoryScene();
+}
+function renderMemoryScene(){
+  clearAnomalies();
+  var spot=state.memoryQueue[state.memoryIndex];
+  var panel=$("memory-panel");
+  if(panel){ panel.classList.remove("q-leave"); panel.classList.remove("fade-only"); void panel.offsetWidth; panel.classList.add("fade-only"); }
+  $("memory-count").textContent=(state.memoryIndex+1)+" / "+state.memoryQueue.length;
+  $("memory-num").textContent="QUESTION "+String(spot+1).padStart(2,"0")+" の景色";
+  $("memory-text").textContent=QUESTIONS[spot].t;
+  $("memory-desc").textContent=MEMORY_DESCS[spot]||"";
+  var r=$("memory-reaction");
+  if(state.touched[spot]){ r.textContent="――思い出した。手がかりが、ひとつ戻ってきた。"; r.classList.add("show"); }
+  else { r.textContent=""; r.classList.remove("show"); }
+  $("btn-memory-next").textContent = (state.memoryIndex>=state.memoryQueue.length-1) ? "推理に戻る" : "次の景色へ";
+  /* その景色の異変を、質問パートと同じ姿でそっと浮かべる。
+     触れれば手がかりをその場で入手でき、触らずに進むこともできる。 */
+  if(!state.touched[spot]){
+    var an=ANOMALIES[spot];
+    if(an && an.html){
+      var el=document.createElement("button"); el.type="button"; el.className="anom"+(an.drift?" drift":"");
+      el.style.cssText=an.pos; el.setAttribute("aria-label","気になる箇所"); el.innerHTML=an.html;
+      el.addEventListener("click", function(){ touchMemoryAnomaly(spot, el); });
+      $("anomaly-layer").appendChild(el);
+      setTimeout(function(){ el.classList.add("visible"); }, 900);
+    }
+  }
+}
+function touchMemoryAnomaly(qi, el){
+  if(state.touched[qi]) return;
+  state.touched[qi]=true; state.anomaly++;
+  if(el) el.classList.add("touched");
+  var an=ANOMALIES[qi];
+  var r=$("memory-reaction");
+  r.textContent=(an && an.react ? an.react : "")+" ――思い出した。手がかりが、ひとつ戻ってきた。";
+  r.classList.add("show");
+  /* ここでも setDarkness は呼ばない（反転＝ノイズを起こさないため） */
+}
+function advanceMemory(){
+  if(memoryBusy) return; memoryBusy=true;
+  var panel=$("memory-panel");
+  if(panel){ panel.classList.remove("fade-only"); panel.classList.add("q-leave"); }
+  setTimeout(function(){
+    memoryBusy=false;
+    clearAnomalies();
+    if(state.memoryIndex < state.memoryQueue.length-1){
+      state.memoryIndex++;
+      renderMemoryScene();
+    } else {
+      finishMemoryRecall();
+    }
+  }, 300);
+}
+function cancelMemoryRecall(){
+  if(memoryBusy) return; memoryBusy=true;
+  var panel=$("memory-panel");
+  if(panel){ panel.classList.remove("fade-only"); panel.classList.add("q-leave"); }
+  setTimeout(function(){ memoryBusy=false; finishMemoryRecall(); }, 300);
+}
+function finishMemoryRecall(){
+  memoryBusy=false;
+  state.memoryQueue=[]; state.memoryIndex=0;
+  clearAnomalies();
+  show("screen-novel");
+  /* 戻りもフェードだけ：会話ウィンドウを静かにフェードインさせる */
+  var dlg=$("novel-dialogue");
+  if(dlg){ dlg.classList.remove("fade-only"); void dlg.offsetWidth; dlg.classList.add("fade-only"); }
+  /* 手がかりが揃っていれば正解の選択肢が現れ、まだ欠けていれば
+     「景色を思い出す」がもう一度出る（推理前なら何度でも使える） */
+  novelDeduction();
 }
 
 /* ================= endings / result ================= */
@@ -1062,10 +1211,13 @@ $("btn-gallery-back").addEventListener("click", function(){ show("screen-title")
 $("btn-retry-novel").addEventListener("click", function(){
   /* 診断の回答・異変に気付いた率は保持し、ノベルパートの選択だけをリセットして冒頭から再開 */
   state.anger=0; state.trust=0; state.deductionTries=0; state.novelStep=0;
-  state.cluesRevealed=false; state.rudeStart=false;
+  state.cluesRevealed=false; state.rudeStart=false; state.inDeduction=false;
+  state.memoryQueue=[]; state.memoryIndex=0;
   setDarkness(0.9);
   startNovel();
 });
+$("btn-memory-next").addEventListener("click", advanceMemory);
+$("btn-memory-cancel").addEventListener("click", cancelMemoryRecall);
 $("btn-bonus").addEventListener("click", function(){ show("screen-bonus"); });
 $("btn-bonus-back").addEventListener("click", function(){ show("screen-title"); });
 /* ノベルウィンドウのスクロール／画面サイズ変化に「まだ下がある」印を連動させる */
