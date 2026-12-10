@@ -110,12 +110,6 @@
   .anom .ghost-word{ font-size:.9rem; font-weight:700; color:var(--ink); opacity:.85; letter-spacing:.3em; }
   @keyframes drift { from{ transform:translateY(0);} to{ transform:translateY(14px);} }
   .anom.drift .shadow-blob{ animation:drift 5s ease-in-out infinite alternate; }
-  @media (prefers-reduced-motion: reduce){
-    .anom.drift .shadow-blob{ animation:none; }
-    .q-enter,.q-leave{ animation:none !important; }
-    .type-name.glitch{ animation:none !important; }
-    *{ transition-duration:.01s !important; }
-  }
   .ghost-opt{ opacity:.6; border-style:dashed !important; font-weight:700; color:var(--ink); transition:opacity .9s ease, transform .9s ease; }
   .ghost-opt:hover{ opacity:.78; }
   /* E option vanishes the moment it is chosen — as if it was never there */
@@ -134,7 +128,6 @@
   #screen-result{ background:linear-gradient(180deg,var(--bg),var(--bg2)); }
   #screen-result .panel{ background-color:var(--panel); }
   .result-soft-fade{ animation:softFade 1.9s ease both; }
-  @media (prefers-reduced-motion: reduce){ .result-soft-fade{ animation:none !important; } .ghost-opt.vanishing{ transition:none; } }
   /* faint bridge photo that replaces the old red line (question part) */
   .anom .bridge-photo{ display:block; width:220px; height:118px; object-fit:cover; object-position:center 32%;
     opacity:.42; border-radius:10px; filter:saturate(.85) contrast(.96);
@@ -216,7 +209,6 @@
     font-size:.72rem; letter-spacing:.18em; box-shadow:0 6px 18px rgba(0,0,0,.5); }
   .novel-more .nm-arrow{ font-size:.6rem; line-height:1; animation:moreBob 1.8s ease-in-out infinite; }
   @keyframes moreBob{ 0%,100%{ transform:translateY(0);} 50%{ transform:translateY(3px);} }
-  @media (prefers-reduced-motion: reduce){ .novel-more .nm-arrow{ animation:none; } }
 
   /* ---------- novel: height-adaptive layout ----------
      As the viewport gets shorter, the girl, the window padding, the
@@ -589,8 +581,6 @@ function refreshBonus(){
 function clamp01(v){ return Math.max(0,Math.min(1,v)); }
 var noiseTimer=null;
 function triggerNoise(){
-  var reduce=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if(reduce) return;
   var cv=$("noise-canvas"); if(!cv) return;
   var ctx=cv.getContext("2d"); if(!ctx) return;
   cv.classList.add("on");
@@ -697,8 +687,6 @@ function renderQuestion(){
 var GLITCH_CHARS="■□#%@?*+=/\\|";
 function maybeGlitchText(){
   if(state.mode!=="main" || state.anomaly<4) return;
-  var reduce=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if(reduce) return;
   if(Math.random()>0.32) return; /* most questions stay clean */
   setTimeout(function(){
     var targets=[$("q-text")].concat(Array.prototype.slice.call(document.querySelectorAll("#q-opts .opt")));
@@ -740,16 +728,15 @@ function answer(opt, btn){
   var axis=AXES[opt[1]].key;
   state.counts[axis]++;
   if(opt[2]===0) state.scores[axis]++; /* left side count */
-  var reduce=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var panel=$("quiz-panel");
   setTimeout(function(){
     /* fade the old question out first, then swap and fade the new one in */
-    if(panel && !reduce){ panel.classList.remove("q-enter"); panel.classList.add("q-leave"); }
+    if(panel){ panel.classList.remove("q-enter"); panel.classList.add("q-leave"); }
     setTimeout(function(){
       busy=false; state.q++;
       $("progress-bar").style.width = ((state.q)/QUESTIONS.length*100)+"%";
       if(state.q>=QUESTIONS.length){ finishQuiz(); } else { renderQuestion(); }
-    }, reduce?30:270);
+    }, 270);
   }, 300);
 }
 function typeKey(){
@@ -981,8 +968,7 @@ function typewriteTitle(full, mode){
   var el=$("res-type");
   if(typeTimer){ clearInterval(typeTimer); typeTimer=null; }
   el.classList.remove("glitch");
-  var reduce=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if(mode!=="curse" || reduce){ el.textContent=full; return; }
+  if(mode!=="curse"){ el.textContent=full; return; }
   /* Curse only: typewriter whose characters keep slipping into garble,
      guaranteed on every cursed run, ending in repeated garble bursts. */
   el.textContent="";
@@ -1089,8 +1075,7 @@ window.addEventListener("resize", refreshNovelMore);
 var novelMoreEl=$("novel-more");
 if(novelMoreEl) novelMoreEl.addEventListener("click", function(){
   var d=$("novel-dialogue"); if(!d) return;
-  var reduce=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  d.scrollBy({ top:Math.round(d.clientHeight*0.8), behavior: reduce ? "auto" : "smooth" });
+  d.scrollBy({ top:Math.round(d.clientHeight*0.8), behavior: "smooth" });
 });
 $("btn-again").addEventListener("click", function(){ startQuiz(state.mode); });
 $("btn-to-title").addEventListener("click", function(){ setDarkness(0); clearAnomalies(); show("screen-title"); });
