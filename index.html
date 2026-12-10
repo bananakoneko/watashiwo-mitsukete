@@ -195,6 +195,11 @@
      落ち着いたローズ色地＋明るい文字で、ノベルの黒い画面でも埋もれない。 */
   #screen-novel .btn.recall-btn{ background:#8a4b6e; border-color:#d8a3bd; color:#fdf3f7; font-weight:700; letter-spacing:.08em; margin-top:10px; }
   #screen-novel .btn.recall-btn:hover{ background:#9c587d; border-color:#eec4d8; }
+  /* 推理の正解選択肢だけに付く控えめな目印：「景色を思い出す」を使って
+     戻ってきた周回でのみ付与される。変えるのは背景色だけ——前の案くらい
+     の明るさの青灰色にして、枠・文字色は通常の選択肢と同一に保ち、
+     グローや影などの光る演出は付けない。 */
+  #screen-novel .btn.correct-hint{ background:#3f5468; }
   /* 景色の思い出し（戻り道）の場面転換は、ノイズなしのフェードのみ。
      パレット反転も起こさないので、画面は暗いまま静かに切り替わる。 */
   @keyframes fadeOnly{ from{ opacity:.12; } to{ opacity:1; } }
@@ -578,7 +583,7 @@ var MEMORY_DESCS = {
 /* ================= state ================= */
 var state = { mode:"main", q:0, scores:{EI:0,SN:0,TF:0,JP:0}, counts:{EI:0,SN:0,TF:0,JP:0},
   anomaly:0, touched:{}, anger:0, trust:0, novelStep:0, deductionTries:0, eGone:false,
-  cluesRevealed:false, rudeStart:false, inDeduction:false, memoryQueue:[], memoryIndex:0 };
+  cluesRevealed:false, rudeStart:false, inDeduction:false, memoryQueue:[], memoryIndex:0, usedRecall:false };
 /* エンディング回収記録の保存：
    GitHub Pages など通常の Web サイトとして開かれた場合は localStorage に
    保存し、次回起動時に読み込む。Muse 内表示など localStorage が使えない
@@ -678,7 +683,7 @@ function quizDarkness(){
 function startQuiz(mode){
   state = { mode:mode, q:0, scores:{EI:0,SN:0,TF:0,JP:0}, counts:{EI:0,SN:0,TF:0,JP:0},
     anomaly:0, touched:{}, anger:0, trust:0, novelStep:0, deductionTries:0, eGone:false,
-    cluesRevealed:false, rudeStart:false, inDeduction:false, memoryQueue:[], memoryIndex:0 };
+    cluesRevealed:false, rudeStart:false, inDeduction:false, memoryQueue:[], memoryIndex:0, usedRecall:false };
   busy=false;
   setDarkness(0);
   $("quiz-mode-label").textContent = mode==="normal" ? "性格診断（通常版）" : "性格診断";
@@ -809,7 +814,7 @@ function setNovel(name, text, choices, extraHTML, showClues){
   $("novel-extra").innerHTML=extraHTML||"";
   var box=$("novel-choices"); box.innerHTML="";
   choices.forEach(function(c){
-    var b=document.createElement("button"); b.type="button"; b.className="btn"+(c.primary?" primary":"");
+    var b=document.createElement("button"); b.type="button"; b.className="btn"+(c.primary?" primary":"")+(c.highlight?" correct-hint":"");
     b.textContent=c.label;
     b.addEventListener("click", function(){ c.fn(); });
     box.appendChild(b);
@@ -923,7 +928,9 @@ function novelDeduction(){
   /* 正解の選択肢は、3つの手がかりをすべて入手した周回でのみ表示する。
      手がかりが欠けている周回では正解肢自体が出ず、確定で未発見エンドになる。 */
   if(allCluesObtained()){
-    choices.push({label:"赤い橋の下流、水門わきの河原の茂み", fn:function(){ deduce(true); }});
+    /* 正解肢の目印は、この周回で「景色を思い出す」を使って戻ってきた
+       ときだけ付ける。思い出しなしで手がかりを揃えた周回では通常表示。 */
+    choices.push({label:"赤い橋の下流、水門わきの河原の茂み", highlight:!!state.usedRecall, fn:function(){ deduce(true); }});
   }
   choices.push(
     {label:"駅前の交番の裏手", fn:function(){ deduce(false); }},
@@ -970,6 +977,10 @@ var memoryBusy=false;
 function startMemoryRecall(){
   var spots=missingMemorySpots();
   if(!spots.length) return;
+  /* この周回で思い出しを使ったことを記録する。推理に戻ったあと、
+     正解の選択肢にだけ控えめな目印（correct-hint）を付ける根拠になる。
+     周回が変われば startQuiz でリセットされる。 */
+  state.usedRecall=true;
   state.memoryQueue=spots;
   state.memoryIndex=0;
   memoryBusy=false;
@@ -1212,7 +1223,7 @@ $("btn-retry-novel").addEventListener("click", function(){
   /* 診断の回答・異変に気付いた率は保持し、ノベルパートの選択だけをリセットして冒頭から再開 */
   state.anger=0; state.trust=0; state.deductionTries=0; state.novelStep=0;
   state.cluesRevealed=false; state.rudeStart=false; state.inDeduction=false;
-  state.memoryQueue=[]; state.memoryIndex=0;
+  state.memoryQueue=[]; state.memoryIndex=0; state.usedRecall=false;
   setDarkness(0.9);
   startNovel();
 });
